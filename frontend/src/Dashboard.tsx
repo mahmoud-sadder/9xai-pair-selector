@@ -10,8 +10,7 @@ const DAY_COLORS: Record<string, string> = {
   Thursday: "from-violet-500 to-violet-600",
 };
 
-const REPO_URL =
-  (import.meta.env.VITE_REPO_URL as string | undefined) ?? "";
+const REPO_URL = "https://github.com/mahmoud-sadder/9xai-pair-selector";
 
 function formatTime(iso: string) {
   const d = new Date(iso);
@@ -306,16 +305,14 @@ export default function Dashboard() {
 
         <footer className="mt-12 flex flex-col items-center gap-1 text-center text-xs text-slate-400">
           <div>9xai · Pair Selector</div>
-          {REPO_URL && (
-            <a
-              href={REPO_URL}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="text-slate-500 underline hover:text-slate-700"
-            >
-              View the source code on GitHub — verify there is no bias in the draw
-            </a>
-          )}
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-slate-500 underline hover:text-slate-700"
+          >
+            View the source code on GitHub — verify the draw is unbiased
+          </a>
         </footer>
       </div>
     </div>
