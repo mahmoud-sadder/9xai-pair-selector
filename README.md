@@ -1,16 +1,31 @@
 # 9xai Pair Selector
 
-Randomly pair 20 people across 4 days (Monday → Thursday) with **no repeated pairs** across the cycle. Local-only web app: Python/FastAPI + SQLite backend, React/Vite/TypeScript frontend.
+Randomly pair 20 people across 4 days (Monday → Thursday) with **no repeated pairs** across the cycle.
+
+- Public read-only dashboard — anyone can see the pairs.
+- `/admin` route — password-protected page where the facilitator generates each day's pairs.
+- Fully open source so anyone can verify there is no bias in the draw.
+
+Live at **https://pair-selector-1040070408206.us-central1.run.app**.
 
 See [BRD.md](BRD.md) for the full business requirements and design.
 
-## Prerequisites
+## Stack
 
-- **Python 3.11+** (tested with 3.11)
-- **Node 18+**
+- **Backend:** Python 3.11 · FastAPI · SQLite (stdlib `sqlite3`)
+- **Frontend:** React 18 · Vite · TypeScript · Tailwind CSS
+- **Auth:** password + signed cookie session (`itsdangerous`)
+- **Container:** multi-stage Dockerfile, single-image deploy
+- **Host:** Google Cloud Run (us-central1)
+- **Persistence:** SQLite file mounted from a Cloud Storage bucket (Cloud Run gen2 volume mount)
 
-## First-time setup
+## Run locally
 
+### Prerequisites
+- Python 3.11+
+- Node 18+
+
+### Setup
 ```bash
 # Backend
 cd backend
@@ -22,59 +37,117 @@ cd ../frontend
 npm install
 ```
 
-## Running (two terminals)
+### Environment
+Copy `.env.example` → `.env` and fill in:
+- `SESSION_SECRET` — random string used to sign cookies
+- `ADMIN_PASSWORD` — password for `/admin`
 
-**Terminal 1 — backend (port 8000):**
+### Run (two terminals)
 ```bash
+# Terminal 1 — backend on :8000
 cd backend
+export $(grep -v '^#' ../.env | xargs)
 .venv/bin/uvicorn main:app --port 8000 --reload
-```
 
-**Terminal 2 — frontend (port 5173):**
-```bash
+# Terminal 2 — frontend on :5173
 cd frontend
 npm run dev
 ```
+Open http://localhost:5173 for the public view, or http://localhost:5173/admin to sign in.
 
-Open http://localhost:5173
+## Deploy (Google Cloud Run)
 
-The Vite dev server proxies `/api/*` to `http://localhost:8000`, so you only ever open the frontend URL.
+The repo's Dockerfile builds both the frontend and the backend into one image; the backend serves the API at `/api/*` and the built SPA at `/`.
 
-## How to use it
+### One-time setup
+```bash
+gcloud config set project YOUR_PROJECT
 
-1. First run auto-seeds 19 participants (from the image). Click **Edit** in the Participants section to add the 20th or adjust names **before** you start generating.
-2. Monday morning: click **Generate pairs for Monday**. 9 or 10 pairs appear depending on the participant count (odd counts leave one person sitting out, and the sit-out rotates each day).
-3. Tue/Wed/Thu: repeat. The button label auto-advances to the next day.
-4. Each day's card stays visible with its pairs. Use **Regenerate** on a card to re-roll just that day while keeping the others' constraints. Use **Reset cycle** to clear everything and start over.
+# Enable APIs
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com storage.googleapis.com
+
+# GCS bucket for persisting the SQLite file
+BUCKET=pair-selector-db-YOUR_UNIQUE_SUFFIX
+gcloud storage buckets create gs://$BUCKET \
+  --location=us-central1 \
+  --uniform-bucket-level-access \
+  --public-access-prevention
+
+# Grant Cloud Run's default compute SA read/write on the bucket
+PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --format='value(projectNumber)')
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
+  --member=serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com \
+  --role=roles/storage.objectUser
+```
+
+### Deploy
+```bash
+SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+
+gcloud run deploy pair-selector \
+  --source . \
+  --region=us-central1 \
+  --execution-environment=gen2 \
+  --allow-unauthenticated \
+  --min-instances=0 \
+  --max-instances=1 \
+  --memory=512Mi --cpu=1 \
+  --port=8080 \
+  --add-volume=name=db,type=cloud-storage,bucket=$BUCKET \
+  --add-volume-mount=volume=db,mount-path=/data \
+  --set-env-vars="^|^ADMIN_PASSWORD=YOUR_PASSWORD|SESSION_SECRET=$SESSION_SECRET|SECURE_COOKIES=1|DB_PATH=/data/pair_selector.db"
+```
+
+Notes on this deploy shape:
+- `min-instances=0` → zero idle cost. Cold starts are a few seconds on first request of the day.
+- `max-instances=1` → only one writer to the SQLite file at a time (required for correctness, since SQLite over gcsfuse doesn't handle concurrent writes well).
+- `--add-volume + --add-volume-mount` → the SQLite file lives in the GCS bucket, so it survives container recycles at no extra compute cost. Storage cost for a ~32 KB file is effectively $0.
+
+### Rotating secrets
+```bash
+gcloud run services update pair-selector --region=us-central1 \
+  --update-env-vars="ADMIN_PASSWORD=NEW_PASSWORD"
+```
 
 ## Project layout
 
 ```
-9xai-pair-selector/
+.
 ├── BRD.md                     # business requirements
-├── README.md                  # this file
+├── Dockerfile                 # multi-stage: node build → python runtime
+├── README.md
+├── .env.example
 ├── backend/
-│   ├── main.py                # FastAPI app + endpoints
-│   ├── database.py            # SQLite init + seed data
+│   ├── main.py                # FastAPI app + API + auth + static SPA
+│   ├── auth.py                # password + signed-cookie session
+│   ├── database.py            # SQLite init + seed names
 │   ├── pairing.py             # randomized backtracking matcher
-│   ├── requirements.txt
-│   └── pair_selector.db       # (generated on first run)
+│   └── requirements.txt
 └── frontend/
     ├── src/
-    │   ├── App.tsx            # dashboard
+    │   ├── App.tsx            # tiny path-based router
+    │   ├── Dashboard.tsx      # public view + admin controls
+    │   ├── Admin.tsx          # login page
     │   ├── api.ts             # typed fetch client
     │   ├── main.tsx
     │   └── index.css
     ├── index.html
-    ├── vite.config.ts         # proxies /api to :8000
+    ├── vite.config.ts
     ├── tailwind.config.js
     ├── postcss.config.js
     ├── tsconfig.json
     └── package.json
 ```
 
-## Notes
+## How the matcher works
 
-- **Database file** lives at `backend/pair_selector.db` and is created automatically on first run. Delete it to fully reset (participants + days + pairs).
-- **Participants are locked** once the first day is generated. Reset the cycle to edit them.
-- **CORS** is open for localhost convenience. This app is designed for local use; don't expose it publicly without tightening that.
+File: [backend/pairing.py](backend/pairing.py).
+
+1. Load every pair that has been drawn in this cycle into a set of "forbidden" pairs.
+2. Shuffle the participant list.
+3. If the count is odd, pop one participant — they sit out today.
+4. Recurse: take the first unmatched participant, try each remaining candidate in random order, skip anyone in the forbidden set, recurse on success, backtrack on dead-end.
+5. If no perfect matching exists, surface an error (never silently ships duplicates).
+
+For 20 participants over 4 days we use 40 of the C(20,2) = 190 possible pairs, so a valid matching always exists and is found near-instantly.
