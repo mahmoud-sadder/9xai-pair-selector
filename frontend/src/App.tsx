@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Admin from "./Admin";
 import Dashboard from "./Dashboard";
+import Reset from "./Reset";
 
 export default function App() {
   const [path, setPath] = useState(window.location.pathname);
@@ -11,6 +12,8 @@ export default function App() {
     return () => window.removeEventListener("popstate", onNav);
   }, []);
 
-  if (path.replace(/\/$/, "") === "/admin") return <Admin />;
+  const clean = path.replace(/\/$/, "");
+  if (clean === "/admin") return <Admin />;
+  if (clean === "/reseting") return <Reset />;
   return <Dashboard />;
 }

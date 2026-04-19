@@ -303,7 +303,13 @@ export default function Dashboard() {
           )}
         </section>
 
-        <footer className="mt-12 flex flex-col items-center gap-1 text-center text-xs text-slate-400">
+        <footer className="mt-12 flex flex-col items-center gap-3 text-center text-xs text-slate-400">
+          <img
+            src="/qr.svg"
+            alt="QR code for this site"
+            className="h-36 w-36 rounded-lg border border-slate-200 bg-white p-2 shadow-sm"
+          />
+          <div className="text-slate-500">Scan to open this site</div>
           <div>9xai · Pair Selector</div>
           <a
             href={REPO_URL}

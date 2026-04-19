@@ -239,6 +239,17 @@ def get_next_day():
 
 
 @app.post(
+    "/api/reset",
+    dependencies=[Depends(require_admin)],
+)
+def reset_cycle():
+    with get_conn() as conn:
+        conn.execute("DELETE FROM pairs")
+        conn.execute("DELETE FROM days")
+        return {"ok": True}
+
+
+@app.post(
     "/api/days/generate",
     response_model=Day,
     dependencies=[Depends(require_admin)],

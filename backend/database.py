@@ -27,6 +27,7 @@ SEED_NAMES = [
     "Mahdi Anagreh",
     "Nizar Hazaymeh",
     "Abdelrahman Al Dmour",
+    "Nmaa Hawari",
 ]
 
 SCHEMA = """

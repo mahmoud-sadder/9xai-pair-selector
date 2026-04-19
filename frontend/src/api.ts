@@ -49,4 +49,5 @@ export const api = {
   listDays: () => request<Day[]>("/api/days"),
   nextDay: () => request<{ next_day: string | null }>("/api/next-day"),
   generate: () => request<Day>("/api/days/generate", { method: "POST" }),
+  reset: () => request<{ ok: true }>("/api/reset", { method: "POST" }),
 };
